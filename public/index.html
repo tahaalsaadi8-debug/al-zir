@@ -294,6 +294,43 @@ function sfxMilestone(idx){
   tone(f,0.18,'triangle',0.3);tone(f*1.5,0.22,'sine',0.18,0.07);
 }
 function sfxLose(){tone(420,0.55,'sawtooth',0.16,0,74);tone(210,0.55,'triangle',0.22,0.02,52);}
+/* Rising tone while holding: pitch climbs the longer you hold */
+let riseOsc=null,riseGain=null,riseOsc2=null;
+function startRise(){
+  if(riseOsc)return;
+  const ctx=ensureAudio();if(!ctx)return;
+  const t0=ctx.currentTime;
+  riseGain=ctx.createGain();
+  riseGain.gain.setValueAtTime(0.0001,t0);
+  riseGain.gain.exponentialRampToValueAtTime(0.075,t0+0.25); // soft, comfortable level
+  riseOsc=ctx.createOscillator();riseOsc.type='triangle';
+  riseOsc.frequency.setValueAtTime(110,t0);
+  riseOsc.frequency.exponentialRampToValueAtTime(220,t0+10);
+  riseOsc.frequency.exponentialRampToValueAtTime(440,t0+25);
+  riseOsc.frequency.exponentialRampToValueAtTime(660,t0+45);
+  riseOsc.frequency.exponentialRampToValueAtTime(880,t0+75);
+  riseOsc2=ctx.createOscillator();riseOsc2.type='sine';
+  riseOsc2.frequency.setValueAtTime(55,t0);
+  riseOsc2.frequency.exponentialRampToValueAtTime(110,t0+10);
+  riseOsc2.frequency.exponentialRampToValueAtTime(220,t0+25);
+  riseOsc2.frequency.exponentialRampToValueAtTime(330,t0+45);
+  riseOsc2.frequency.exponentialRampToValueAtTime(440,t0+75);
+  riseOsc.connect(riseGain);riseOsc2.connect(riseGain);riseGain.connect(masterGain);
+  riseOsc.start(t0);riseOsc2.start(t0);
+}
+function stopRise(){
+  if(!riseOsc)return;
+  const ctx=audioCtx,t0=ctx?ctx.currentTime:0;
+  const o=riseOsc,o2=riseOsc2,g=riseGain;
+  riseOsc=null;riseOsc2=null;riseGain=null;
+  try{
+    g.gain.cancelScheduledValues(t0);
+    g.gain.setValueAtTime(Math.max(g.gain.value,0.0001),t0);
+    g.gain.exponentialRampToValueAtTime(0.0001,t0+0.09);
+    o.stop(t0+0.12);o2.stop(t0+0.12);
+    o.onended=()=>{try{o.disconnect();o2.disconnect();g.disconnect();}catch(e){}};
+  }catch(e){}
+}
 function sfxWin(){
   [523.25,659.25,783.99,1046.5,1318.5].forEach((f,i)=>tone(f,0.34,'triangle',0.3,i*0.11));
   tone(2093,0.5,'sine',0.14,0.55);
@@ -340,7 +377,9 @@ function applyLang(){
 $('soundBtn').onclick=()=>{
   soundOn=!soundOn;localStorage.setItem('az_sound',soundOn?'on':'off');
   updateSoundBtn();
-  if(soundOn)sfxMilestone(3);
+  if(!soundOn)stopRise();
+  else if(holding)startRise();
+  else sfxMilestone(3);
 };
 $('langBtn').onclick=()=>{lang=lang==='ar'?'en':'ar';localStorage.setItem('az_lang',lang);applyLang();};
 $('nameInput').value=localStorage.getItem('az_name')||'';
@@ -390,7 +429,7 @@ async function startHold(e){
   holding=true;milestoneIdx=-1;lastMs=0;lastTimerTxt='';
   nextMilestoneMs=T[lang].milestones[0][0]*1000;
   document.addEventListener('touchmove',blockScroll,{passive:false});
-  btn.classList.add('holding');labelEl.innerHTML=T[lang].holding;sfxPress();
+  btn.classList.add('holding');labelEl.innerHTML=T[lang].holding;sfxPress();startRise();
   $('resultBox').classList.remove('show');
   milestoneIdx=0;setEmoji(T[lang].milestones[0][1],0);phraseEl.textContent=T[lang].milestones[0][2];
   nextMilestoneMs=T[lang].milestones[1][0]*1000;
@@ -430,7 +469,7 @@ async function finishHold(e){
   document.removeEventListener('touchmove',blockScroll);
   if(wakeLock){wakeLock.release().catch(()=>{});wakeLock=null;}
   cancelAnimationFrame(rafId);clearInterval(beatId);
-  btn.classList.remove('holding');labelEl.innerHTML=T[lang].press;setEmoji('🫠',0);sfxLose();
+  btn.classList.remove('holding');labelEl.innerHTML=T[lang].press;setEmoji('🫠',0);stopRise();sfxLose();
   btn.classList.remove('shake');void btn.offsetWidth;btn.classList.add('shake');
   const clientMs=performance.now()-startClient;
   const tok=token;token=null;
