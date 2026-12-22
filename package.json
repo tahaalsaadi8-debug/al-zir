@@ -1,0 +1,1 @@
+{"description":"آخر واحد ماسك الزر — زر عملاق، اضغط وامسك، ارفع إصبعك وتخسر","engines":{"node":">=18"},"main":"server.js","name":"al-zir","scripts":{"start":"node server.js"},"version":"1.0.0"}
